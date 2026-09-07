@@ -213,6 +213,13 @@ input:disabled { background: #EEF0F8; color: var(--muted); }
 .trans-info { font-size: 11px; color: var(--amber); margin-top: 3px; font-weight: 600; }
 .hint-text { font-size: 11px; color: var(--muted); margin: 0 0 10px; line-height: 1.4; }
 
+/* ---------- BADGE ANULADO ---------- */
+.badge-anulado {
+  display: inline-block; font-size: 9px; font-weight: 700; padding: 2px 7px;
+  border-radius: 999px; background: #fdeaea; color: var(--red); vertical-align: middle;
+}
+.combo-anulado { opacity: 0.65; }
+
 /* ---------- FILA BUSCADOR + ORDEN ---------- */
 .search-row { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
 .search-row .combo-wrap { flex: 1; min-width: 140px; margin-bottom: 0; }
@@ -296,6 +303,19 @@ input:disabled { background: #EEF0F8; color: var(--muted); }
       <div class="card-header"><span>Nuevo documento de venta</span></div>
       <label>id Doc</label>
       <input type="text" id="doc-idDoc" disabled />
+
+      <label>Estado</label>
+      <select id="doc-estado">
+        <option value="Activo" selected>Activo</option>
+        <option value="Anulado">Anulado</option>
+      </select>
+
+      <label>Calidad dato</label>
+      <select id="doc-calidad">
+        <option value="Completo" selected>Completo</option>
+        <option value="Incompleto">Incompleto</option>
+        <option value="Rótulo origen">Rótulo origen</option>
+      </select>
 
       <label>Tipo</label>
       <select id="doc-tipo">
@@ -411,6 +431,7 @@ input:disabled { background: #EEF0F8; color: var(--muted); }
         <option value="OTROS">OTROS</option>
         <option value="ACARREO">ACARREO</option>
         <option value="MANO OBRA">MANO OBRA</option>
+        <option value="GLOBAL">GLOBAL</option>
       </select>
 
       <label>Fecha</label>
@@ -539,14 +560,16 @@ let nextPagoNumber = 1;
 let nextCostoNumber = 1;
 const CONCEPTOS_COSTO = [
     "GASTOS", "VIDRIO/ESPEJO", "ALUMINIO", "ACCESORIOS",
-    "V. TEMPLADOS", "OTROS", "ACARREO", "MANO OBRA"
+    "V. TEMPLADOS", "OTROS", "ACARREO", "MANO OBRA", "GLOBAL"
 ];
+const ESTADOS_DOC = ["Activo", "Anulado"];
+const CALIDADES_DOC = ["Completo", "Incompleto", "Rótulo origen"];
 // ============================================================
 // CARGA DE DATOS DESDE EXCEL
 // ============================================================
 async function cargarDocumentos() {
     await Excel.run(async (context) => {
-        var _a, _b, _c, _d, _e, _f;
+        var _a, _b, _c, _d, _e, _f, _g, _h;
         const sheet = context.workbook.worksheets.getItem("Documentos");
         const table = sheet.tables.getItem("TablaDocumentos");
         const bodyRange = table.getDataBodyRange();
@@ -560,21 +583,23 @@ async function cargarDocumentos() {
             const idDoc = String((_a = row[0]) !== null && _a !== void 0 ? _a : "").trim();
             if (!idDoc)
                 continue;
-            const tipo = String((_b = row[1]) !== null && _b !== void 0 ? _b : "General");
-            const fechaRaw = row[2];
+            const estado = String((_b = row[1]) !== null && _b !== void 0 ? _b : "Activo");
+            const calidadDato = String((_c = row[2]) !== null && _c !== void 0 ? _c : "");
+            const tipo = String((_d = row[3]) !== null && _d !== void 0 ? _d : "General");
+            const fechaRaw = row[4];
             let fecha = null;
             if (fechaRaw instanceof Date)
                 fecha = fechaRaw;
             else if (typeof fechaRaw === "number")
                 fecha = excelSerialToDate(fechaRaw);
-            const fvId = String((_c = row[3]) !== null && _c !== void 0 ? _c : "");
-            const descripcion = String((_d = row[4]) !== null && _d !== void 0 ? _d : "");
-            const cliente = String((_e = row[5]) !== null && _e !== void 0 ? _e : "");
-            const valorTotal = Number(row[6]) || 0;
-            const retencion = Number(row[7]) || 0;
-            const impuestos = Number(row[8]) || 0;
-            const observacion = String((_f = row[9]) !== null && _f !== void 0 ? _f : "");
-            docsMap[idDoc] = { tipo, fecha, fvId, descripcion, cliente, valorTotal, retencion, impuestos, observacion };
+            const fvId = String((_e = row[5]) !== null && _e !== void 0 ? _e : "");
+            const descripcion = String((_f = row[6]) !== null && _f !== void 0 ? _f : "");
+            const cliente = String((_g = row[7]) !== null && _g !== void 0 ? _g : "");
+            const valorTotal = Number(row[8]) || 0;
+            const retencion = Number(row[9]) || 0;
+            const impuestos = Number(row[10]) || 0;
+            const observacion = String((_h = row[11]) !== null && _h !== void 0 ? _h : "");
+            docsMap[idDoc] = { estado, calidadDato, tipo, fecha, fvId, descripcion, cliente, valorTotal, retencion, impuestos, observacion };
             docsOrder.push(idDoc);
             const match = idDoc.match(/^V-(\d+)$/);
             if (match) {
@@ -719,9 +744,10 @@ function buscarDocumentos(query, orden = "docid_desc") {
 }
 function renderComboItem(idDoc) {
     const info = docsMap[idDoc];
-    return `<div class="combo-item" data-id="${idDoc}">
+    const anulado = info.estado === "Anulado";
+    return `<div class="combo-item${anulado ? " combo-anulado" : ""}" data-id="${idDoc}">
     <div class="combo-item-top">
-      <span class="combo-id">${idDoc}</span>
+      <span class="combo-id">${idDoc}${anulado ? ` <span class="badge-anulado">ANULADO</span>` : ""}</span>
       <span class="combo-fecha">${formatFechaCorta(info.fecha)}</span>
     </div>
     <div class="combo-item-bottom">
@@ -891,6 +917,14 @@ function abrirEdicionDocumento(idDoc) {
     modalDoc = idDoc;
     document.getElementById("modal-title").textContent = `Editar documento ${idDoc}`;
     document.getElementById("modal-body").innerHTML = `
+    <label>Estado</label>
+    <select id="m-estado">
+      ${ESTADOS_DOC.map((e) => `<option value="${e}" ${e === info.estado ? "selected" : ""}>${e}</option>`).join("")}
+    </select>
+    <label>Calidad dato</label>
+    <select id="m-calidad">
+      ${CALIDADES_DOC.map((c) => `<option value="${c}" ${c === info.calidadDato ? "selected" : ""}>${c}</option>`).join("")}
+    </select>
     <label>Tipo</label>
     <select id="m-tipo">
       <option value="General" ${info.tipo === "General" ? "selected" : ""}>General</option>
@@ -1036,6 +1070,8 @@ function abrirCreacionCosto(idDoc) {
 async function guardarModal() {
     try {
         if (modalMode === "editDoc") {
+            const estado = document.getElementById("m-estado").value;
+            const calidadDato = document.getElementById("m-calidad").value;
             const tipo = document.getElementById("m-tipo").value;
             const fecha = parseDateLocal(document.getElementById("m-fecha").value);
             const fvId = document.getElementById("m-fvid").value;
@@ -1045,9 +1081,9 @@ async function guardarModal() {
             const retencion = getMoneyValue(document.getElementById("m-retencion"));
             const impuestos = getMoneyValue(document.getElementById("m-impuestos"));
             const observacion = document.getElementById("m-observacion").value;
-            const ok = await actualizarFilaEnTabla("Documentos", "TablaDocumentos", 0, modalDoc, [modalDoc, tipo, fechaParaExcel(fecha), fvId, descripcion, cliente, valorTotal, retencion, impuestos, observacion]);
+            const ok = await actualizarFilaEnTabla("Documentos", "TablaDocumentos", 0, modalDoc, [modalDoc, estado, calidadDato, tipo, fechaParaExcel(fecha), fvId, descripcion, cliente, valorTotal, retencion, impuestos, observacion]);
             if (ok) {
-                docsMap[modalDoc] = { tipo, fecha, fvId, descripcion, cliente, valorTotal, retencion, impuestos, observacion };
+                docsMap[modalDoc] = { estado, calidadDato, tipo, fecha, fvId, descripcion, cliente, valorTotal, retencion, impuestos, observacion };
                 showStatus(`Documento ${modalDoc} actualizado.`);
                 cerrarModal();
                 refrescarSiCorresponde(modalDoc);
@@ -1219,8 +1255,10 @@ function renderResumen(idDoc) {
     panel.style.display = "block";
     panel.innerHTML = `
     <div class="card">
-      <div class="card-header"><span>Documento</span><button class="btn-mini" id="btn-editar-doc">Editar</button></div>
+      <div class="card-header"><span>Documento${info.estado === "Anulado" ? ` <span class="badge-anulado">ANULADO</span>` : ""}</span><button class="btn-mini" id="btn-editar-doc">Editar</button></div>
       <div class="doc-grid">
+        <div><label>Estado</label><span${info.estado === "Anulado" ? ` class="stat-red"` : ""}>${esc(info.estado) || "-"}</span></div>
+        <div><label>Calidad dato</label><span>${esc(info.calidadDato) || "-"}</span></div>
         <div><label>Tipo</label><span>${esc(info.tipo)}</span></div>
         <div><label>Fecha</label><span>${formatFechaCorta(info.fecha)}</span></div>
         <div><label>FV id</label><span>${esc(info.fvId) || "-"}</span></div>
@@ -1274,6 +1312,8 @@ function renderResumen(idDoc) {
 // ============================================================
 async function guardarDocumento() {
     const idDoc = document.getElementById("doc-idDoc").value.trim();
+    const estado = document.getElementById("doc-estado").value;
+    const calidadDato = document.getElementById("doc-calidad").value;
     const tipo = document.getElementById("doc-tipo").value;
     const fechaVal = document.getElementById("doc-fecha").value;
     const fvId = document.getElementById("doc-fvId").value;
@@ -1292,7 +1332,7 @@ async function guardarDocumento() {
         await Excel.run(async (context) => {
             const sheet = context.workbook.worksheets.getItem("Documentos");
             const table = sheet.tables.getItem("TablaDocumentos");
-            table.rows.add(-1, [[idDoc, tipo, fechaParaExcel(fecha), fvId, descripcion, cliente, valorTotal, retencion, impuestos, observacion]]);
+            table.rows.add(-1, [[idDoc, estado, calidadDato, tipo, fechaParaExcel(fecha), fvId, descripcion, cliente, valorTotal, retencion, impuestos, observacion]]);
             await context.sync();
         });
         showStatus(`Documento ${idDoc} guardado correctamente.`);
