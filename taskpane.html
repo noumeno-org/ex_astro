@@ -220,6 +220,29 @@ input:disabled { background: #EEF0F8; color: var(--muted); }
 }
 .combo-anulado { opacity: 0.65; }
 
+/* ---------- BOTÓN NUEVO DOCUMENTO ---------- */
+.btn-nuevo-doc { margin-top: 0; margin-bottom: 12px; }
+
+/* ---------- TABLA LISTADO ---------- */
+.listado-info { font-size: 11px; color: var(--muted); margin-bottom: 6px; }
+.tabla-wrap {
+  background: var(--card); border-radius: var(--radius);
+  box-shadow: var(--shadow); overflow-x: auto;
+}
+.tabla-listado { width: 100%; border-collapse: collapse; font-size: 12px; }
+.tabla-listado th {
+  background: var(--primary); color: white; font-weight: 600; font-size: 11px;
+  text-align: left; padding: 8px 10px; position: sticky; top: 0;
+}
+.tabla-listado td { padding: 8px 10px; border-bottom: 1px solid #E4E7F5; }
+.tabla-listado tbody tr:hover { background: #EEF1FC; }
+.tabla-listado .td-valor { text-align: right; font-weight: 600; white-space: nowrap; }
+.listado-link {
+  color: var(--primary); font-weight: 700; cursor: pointer; text-decoration: none;
+}
+.listado-link:hover { text-decoration: underline; }
+.fila-anulada { opacity: 0.6; }
+
 /* ---------- FILA BUSCADOR + ORDEN ---------- */
 .search-row { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
 .search-row .combo-wrap { flex: 1; min-width: 140px; margin-bottom: 0; }
@@ -273,9 +296,7 @@ input:disabled { background: #EEF0F8; color: var(--muted); }
 
   <nav class="tabs">
     <button class="tab-button active" data-tab="tab-resumen">📊 Resumen</button>
-    <button class="tab-button" data-tab="tab-venta">🧾 Venta</button>
-    <button class="tab-button" data-tab="tab-pagos">💳 Pagos</button>
-    <button class="tab-button" data-tab="tab-costos">📦 Costos</button>
+    <button class="tab-button" data-tab="tab-listado">📋 Listado</button>
     <button class="tab-button" data-tab="tab-sindoc">🔗 Sin Doc</button>
   </nav>
 
@@ -294,160 +315,25 @@ input:disabled { background: #EEF0F8; color: var(--muted); }
         </select>
       </div>
     </div>
+    <button id="btn-nuevo-doc" class="btn-primary btn-nuevo-doc">+ Nuevo documento</button>
     <div id="resumen-content" style="display:none;"></div>
   </section>
 
-  <!-- ===================== VENTA ===================== -->
-  <section id="tab-venta" class="tab-panel">
-    <div class="card">
-      <div class="card-header"><span>Nuevo documento de venta</span></div>
-      <label>id Doc</label>
-      <input type="text" id="doc-idDoc" disabled />
-
-      <label>Estado</label>
-      <select id="doc-estado">
-        <option value="Activo" selected>Activo</option>
-        <option value="Anulado">Anulado</option>
-      </select>
-
-      <label>Calidad dato</label>
-      <select id="doc-calidad">
-        <option value="Completo" selected>Completo</option>
-        <option value="Incompleto">Incompleto</option>
-        <option value="Rótulo origen">Rótulo origen</option>
-      </select>
-
-      <label>Tipo</label>
-      <select id="doc-tipo">
-        <option value="General">General</option>
-        <option value="Obra">Obra</option>
-      </select>
-
-      <label>Fecha</label>
-      <input type="date" id="doc-fecha" />
-
-      <label>FV id</label>
-      <input type="text" id="doc-fvId" />
-
-      <label>Descripción</label>
-      <input type="text" id="doc-descripcion" />
-
-      <label>Cliente</label>
-      <input type="text" id="doc-cliente" />
-
-      <label>Valor Total</label>
-      <input type="text" inputmode="numeric" data-money id="doc-valorTotal" />
-
-      <label>Retención</label>
-      <input type="text" inputmode="numeric" data-money id="doc-retencion" />
-
-      <label>Impuestos</label>
-      <input type="text" inputmode="numeric" data-money id="doc-impuestos" />
-
-      <label>Observación</label>
-      <input type="text" id="doc-observacion" />
-
-      <button id="btn-guardar-doc" class="btn-primary">Guardar documento</button>
-    </div>
-  </section>
-
-  <!-- ===================== PAGOS ===================== -->
-  <section id="tab-pagos" class="tab-panel">
+  <!-- ===================== LISTADO ===================== -->
+  <section id="tab-listado" class="tab-panel">
     <div class="search-row">
       <div class="combo-wrap">
-        <input type="text" id="pago-idDoc" class="combo-input" placeholder="Buscar por id, cliente, FV, fecha o valor (déjalo vacío si aún no hay documento)..." autocomplete="off" />
-        <div id="pago-idDoc-menu" class="combo-menu"></div>
+        <input type="text" id="listado-buscar" class="combo-input" placeholder="Buscar por id, cliente, FV, fecha o valor..." autocomplete="off" />
       </div>
       <div class="sort-wrap">
-        <select id="pago-orden" class="sort-select">
+        <select id="listado-orden" class="sort-select">
           <option value="docid_desc">Id Doc (desc.)</option>
           <option value="cliente_asc">Cliente (A-Z)</option>
           <option value="fecha_desc">Fecha (desc.)</option>
         </select>
       </div>
     </div>
-    <div id="pago-ref" class="ref-box" style="display:none;"></div>
-    <div id="pago-resumen" class="card" style="display:none;"></div>
-
-    <div class="card">
-      <div class="card-header"><span>Registrar pago</span></div>
-      <p class="hint-text">Si dejas el buscador de arriba vacío, el pago se guarda sin documento asociado y luego puedes vincularlo desde la pestaña "Sin Doc".</p>
-      <label>id Pago</label>
-      <input type="text" id="pago-idPago" disabled />
-
-      <label>Tipo de pago</label>
-      <select id="pago-tipoPago">
-        <option value="ABONO">ABONO</option>
-        <option value="SALDO FINAL">SALDO FINAL</option>
-      </select>
-
-      <label>Fecha</label>
-      <input type="date" id="pago-fecha" />
-
-      <label>Valor</label>
-      <input type="text" inputmode="numeric" data-money id="pago-valor" />
-
-      <label>Observación</label>
-      <input type="text" id="pago-observacion" />
-
-      <label>Info Provisional</label>
-      <input type="text" id="pago-infoProvisional" />
-
-      <button id="btn-guardar-pago" class="btn-primary">Guardar pago</button>
-    </div>
-  </section>
-
-  <!-- ===================== COSTOS ===================== -->
-  <section id="tab-costos" class="tab-panel">
-    <div class="search-row">
-      <div class="combo-wrap">
-        <input type="text" id="costo-idDoc" class="combo-input" placeholder="Buscar por id, cliente, FV, fecha o valor..." autocomplete="off" />
-        <div id="costo-idDoc-menu" class="combo-menu"></div>
-      </div>
-      <div class="sort-wrap">
-        <select id="costo-orden" class="sort-select">
-          <option value="docid_desc">Id Doc (desc.)</option>
-          <option value="cliente_asc">Cliente (A-Z)</option>
-          <option value="fecha_desc">Fecha (desc.)</option>
-        </select>
-      </div>
-    </div>
-    <div id="costo-ref" class="ref-box" style="display:none;"></div>
-    <div id="costo-resumen" class="card" style="display:none;"></div>
-
-    <div class="card">
-      <div class="card-header"><span>Registrar costo/gasto</span></div>
-      <p class="hint-text">Si dejas el buscador de arriba vacío, el costo/gasto se guarda sin documento asociado y luego puedes vincularlo desde la pestaña "Sin Doc".</p>
-      <label>id Costo Gasto</label>
-      <input type="text" id="costo-idCostoGasto" disabled />
-
-      <label>Concepto</label>
-      <select id="costo-concepto">
-        <option value="GASTOS">GASTOS</option>
-        <option value="VIDRIO/ESPEJO">VIDRIO/ESPEJO</option>
-        <option value="ALUMINIO">ALUMINIO</option>
-        <option value="ACCESORIOS">ACCESORIOS</option>
-        <option value="V. TEMPLADOS">V. TEMPLADOS</option>
-        <option value="OTROS">OTROS</option>
-        <option value="ACARREO">ACARREO</option>
-        <option value="MANO OBRA">MANO OBRA</option>
-        <option value="GLOBAL">GLOBAL</option>
-      </select>
-
-      <label>Fecha</label>
-      <input type="date" id="costo-fecha" />
-
-      <label>Valor</label>
-      <input type="text" inputmode="numeric" data-money id="costo-valor" />
-
-      <label>Observación</label>
-      <input type="text" id="costo-observacion" />
-
-      <label>Info Provisional</label>
-      <input type="text" id="costo-infoProvisional" />
-
-      <button id="btn-guardar-costo" class="btn-primary">Guardar costo/gasto</button>
-    </div>
+    <div id="listado-content"></div>
   </section>
 
   <!-- ===================== SIN DOCUMENTO ===================== -->
@@ -609,9 +495,6 @@ async function cargarDocumentos() {
             }
         }
         nextIdNumber = maxNum + 1;
-        const idField = document.getElementById("doc-idDoc");
-        if (idField)
-            idField.value = "V-" + String(nextIdNumber).padStart(7, "0");
     });
 }
 async function cargarContadoresPagosCostos() {
@@ -655,7 +538,6 @@ async function cargarContadoresPagosCostos() {
             }
         }
         nextPagoNumber = maxPago + 1;
-        actualizarCampoIdPago();
         let maxCosto = 0;
         costosPorDoc = {};
         for (const row of costosRange.values) {
@@ -685,18 +567,7 @@ async function cargarContadoresPagosCostos() {
             }
         }
         nextCostoNumber = maxCosto + 1;
-        actualizarCampoIdCosto();
     });
-}
-function actualizarCampoIdPago() {
-    const field = document.getElementById("pago-idPago");
-    if (field)
-        field.value = "P-" + String(nextPagoNumber).padStart(7, "0");
-}
-function actualizarCampoIdCosto() {
-    const field = document.getElementById("costo-idCostoGasto");
-    if (field)
-        field.value = "C-" + String(nextCostoNumber).padStart(7, "0");
 }
 function calcularDerivados(idDoc) {
     const info = docsMap[idDoc];
@@ -704,8 +575,10 @@ function calcularDerivados(idDoc) {
         return null;
     const totalPagos = (pagosPorDoc[idDoc] || []).reduce((a, p) => a + p.valor, 0);
     const totalCostos = (costosPorDoc[idDoc] || []).reduce((a, c) => a + c.valor, 0);
-    const saldo = info.valorTotal - totalPagos;
-    const pctSaldo = info.valorTotal !== 0 ? (saldo / info.valorTotal) * 100 : 0;
+    // Base neta = lo realmente cobrable al cliente (el valor del documento menos la retención).
+    const baseNeta = info.valorTotal - info.retencion;
+    const saldo = baseNeta - totalPagos;
+    const pctSaldo = baseNeta !== 0 ? (saldo / baseNeta) * 100 : 0;
     const utilidad = info.valorTotal - totalCostos;
     const rentabilidad = info.valorTotal !== 0 ? (utilidad / info.valorTotal) * 100 : 0;
     return { totalPagos, totalCostos, saldo, pctSaldo, utilidad, rentabilidad };
@@ -724,7 +597,7 @@ function compararPorOrden(a, b, orden) {
     // docid_desc (formato V-0000000, comparación de texto ya ordena bien numéricamente)
     return b.localeCompare(a);
 }
-function buscarDocumentos(query, orden = "docid_desc") {
+function buscarDocumentos(query, orden = "docid_desc", limite = 50) {
     const q = query.trim().toLowerCase();
     let candidatos;
     if (!q) {
@@ -740,7 +613,7 @@ function buscarDocumentos(query, orden = "docid_desc") {
         });
     }
     candidatos.sort((a, b) => compararPorOrden(a, b, orden));
-    return candidatos.slice(0, 50);
+    return candidatos.slice(0, limite);
 }
 function renderComboItem(idDoc) {
     const info = docsMap[idDoc];
@@ -909,14 +782,10 @@ function cerrarModal() {
     document.getElementById("modal-sheet").classList.remove("open");
     modalMode = null;
 }
-function abrirEdicionDocumento(idDoc) {
-    const info = docsMap[idDoc];
-    if (!info)
-        return;
-    modalMode = "editDoc";
-    modalDoc = idDoc;
-    document.getElementById("modal-title").textContent = `Editar documento ${idDoc}`;
-    document.getElementById("modal-body").innerHTML = `
+function buildFormularioDocumento(info, idDoc, esNuevo) {
+    return `
+    <label>id Doc</label>
+    <input type="text" value="${idDoc}" disabled />
     <label>Estado</label>
     <select id="m-estado">
       ${ESTADOS_DOC.map((e) => `<option value="${e}" ${e === info.estado ? "selected" : ""}>${e}</option>`).join("")}
@@ -939,14 +808,35 @@ function abrirEdicionDocumento(idDoc) {
     <label>Cliente</label>
     <input type="text" id="m-cliente" value="${esc(info.cliente)}" />
     <label>Valor Total</label>
-    <input type="text" inputmode="numeric" data-money id="m-valor" value="${info.valorTotal}" />
+    <input type="text" inputmode="numeric" data-money id="m-valor" value="${info.valorTotal || ""}" />
     <label>Retención</label>
-    <input type="text" inputmode="numeric" data-money id="m-retencion" value="${info.retencion}" />
+    <input type="text" inputmode="numeric" data-money id="m-retencion" value="${info.retencion || ""}" />
     <label>Impuestos</label>
-    <input type="text" inputmode="numeric" data-money id="m-impuestos" value="${info.impuestos}" />
+    <input type="text" inputmode="numeric" data-money id="m-impuestos" value="${info.impuestos || ""}" />
     <label>Observación</label>
     <input type="text" id="m-observacion" value="${esc(info.observacion)}" />
   `;
+}
+function abrirEdicionDocumento(idDoc) {
+    const info = docsMap[idDoc];
+    if (!info)
+        return;
+    modalMode = "editDoc";
+    modalDoc = idDoc;
+    document.getElementById("modal-title").textContent = `Editar documento ${idDoc}`;
+    document.getElementById("modal-body").innerHTML = buildFormularioDocumento(info, idDoc, false);
+    initMoneyInputs(document.getElementById("modal-body"));
+    abrirModal();
+}
+function abrirCreacionDocumento() {
+    modalMode = "newDoc";
+    modalDoc = "V-" + String(nextIdNumber).padStart(7, "0");
+    const vacio = {
+        estado: "Activo", calidadDato: "Completo", tipo: "General", fecha: null,
+        fvId: "", descripcion: "", cliente: "", valorTotal: 0, retencion: 0, impuestos: 0, observacion: ""
+    };
+    document.getElementById("modal-title").textContent = `Nuevo documento · ${modalDoc}`;
+    document.getElementById("modal-body").innerHTML = buildFormularioDocumento(vacio, modalDoc, true);
     initMoneyInputs(document.getElementById("modal-body"));
     abrirModal();
 }
@@ -1091,6 +981,38 @@ async function guardarModal() {
             else
                 showStatus("No se encontró el documento para actualizar.", true);
         }
+        else if (modalMode === "newDoc") {
+            const estado = document.getElementById("m-estado").value;
+            const calidadDato = document.getElementById("m-calidad").value;
+            const tipo = document.getElementById("m-tipo").value;
+            const fechaVal = document.getElementById("m-fecha").value;
+            const fvId = document.getElementById("m-fvid").value;
+            const descripcion = document.getElementById("m-desc").value;
+            const cliente = document.getElementById("m-cliente").value;
+            const valorTotal = getMoneyValue(document.getElementById("m-valor"));
+            const retencion = getMoneyValue(document.getElementById("m-retencion"));
+            const impuestos = getMoneyValue(document.getElementById("m-impuestos"));
+            const observacion = document.getElementById("m-observacion").value;
+            if (!fechaVal || !cliente) {
+                showStatus("Fecha y Cliente son obligatorios.", true);
+                return;
+            }
+            const fecha = parseDateLocal(fechaVal);
+            const nuevoId = modalDoc;
+            await Excel.run(async (context) => {
+                const sheet = context.workbook.worksheets.getItem("Documentos");
+                const table = sheet.tables.getItem("TablaDocumentos");
+                table.rows.add(-1, [[nuevoId, estado, calidadDato, tipo, fechaParaExcel(fecha), fvId, descripcion, cliente, valorTotal, retencion, impuestos, observacion]]);
+                await context.sync();
+            });
+            docsMap[nuevoId] = { estado, calidadDato, tipo, fecha, fvId, descripcion, cliente, valorTotal, retencion, impuestos, observacion };
+            docsOrder.push(nuevoId);
+            nextIdNumber++;
+            showStatus(`Documento ${nuevoId} creado.`);
+            cerrarModal();
+            // Deja el documento recién creado abierto en Resumen, como si se hubiera buscado.
+            abrirDocumentoEnResumen(nuevoId);
+        }
         else if (modalMode === "editPago") {
             const nuevoDoc = document.getElementById("m-idDoc").value.trim();
             if (nuevoDoc && !docsMap[nuevoDoc]) {
@@ -1177,7 +1099,6 @@ async function guardarModal() {
                 pagosPorDoc[idDocDestino] = [];
             pagosPorDoc[idDocDestino].push({ idPago: modalId, tipoPago, fecha, valor, observacion, infoProvisional });
             nextPagoNumber++;
-            actualizarCampoIdPago();
             showStatus(`Pago ${modalId} creado.`);
             cerrarModal();
             refrescarSiCorresponde(idDocDestino);
@@ -1209,7 +1130,6 @@ async function guardarModal() {
                 costosPorDoc[idDocDestino] = [];
             costosPorDoc[idDocDestino].push({ idCosto: modalId, fecha, concepto, valor, observacion, infoProvisional });
             nextCostoNumber++;
-            actualizarCampoIdCosto();
             showStatus(`Costo ${modalId} creado.`);
             cerrarModal();
             refrescarSiCorresponde(idDocDestino);
@@ -1227,18 +1147,16 @@ function refrescarSiCorresponde(idDoc) {
     const rInput = document.getElementById("resumen-idDoc");
     if (rInput && rInput.value.trim() === idDoc && idDoc)
         renderResumen(idDoc);
-    const pInput = document.getElementById("pago-idDoc");
-    if (pInput && pInput.value.trim() === idDoc && idDoc) {
-        const box = document.getElementById("pago-resumen");
-        box.innerHTML = buildResumenPagosBloque(idDoc);
-        bindTransRowClicks(box);
-    }
-    const cInput = document.getElementById("costo-idDoc");
-    if (cInput && cInput.value.trim() === idDoc && idDoc) {
-        const box = document.getElementById("costo-resumen");
-        box.innerHTML = buildResumenCostosBloque(idDoc);
-        bindTransRowClicks(box);
-    }
+}
+// Lleva al usuario a la pestaña Resumen con el documento indicado ya cargado.
+function abrirDocumentoEnResumen(idDoc) {
+    const input = document.getElementById("resumen-idDoc");
+    if (input)
+        input.value = idDoc;
+    const btn = document.querySelector('.tab-button[data-tab="tab-resumen"]');
+    if (btn)
+        btn.click();
+    renderResumen(idDoc);
 }
 // ============================================================
 // PESTAÑA RESUMEN
@@ -1308,191 +1226,50 @@ function renderResumen(idDoc) {
     document.getElementById("btn-nuevo-costo-resumen").addEventListener("click", () => abrirCreacionCosto(idDoc));
 }
 // ============================================================
-// PESTAÑA VENTA (crear documento)
+// PESTAÑA LISTADO (tabla de documentos)
 // ============================================================
-async function guardarDocumento() {
-    const idDoc = document.getElementById("doc-idDoc").value.trim();
-    const estado = document.getElementById("doc-estado").value;
-    const calidadDato = document.getElementById("doc-calidad").value;
-    const tipo = document.getElementById("doc-tipo").value;
-    const fechaVal = document.getElementById("doc-fecha").value;
-    const fvId = document.getElementById("doc-fvId").value;
-    const descripcion = document.getElementById("doc-descripcion").value;
-    const cliente = document.getElementById("doc-cliente").value;
-    const valorTotal = getMoneyValue(document.getElementById("doc-valorTotal"));
-    const retencion = getMoneyValue(document.getElementById("doc-retencion"));
-    const impuestos = getMoneyValue(document.getElementById("doc-impuestos"));
-    const observacion = document.getElementById("doc-observacion").value;
-    if (!fechaVal || !cliente) {
-        showStatus("Fecha y Cliente son obligatorios.", true);
+function renderListado() {
+    const panel = document.getElementById("listado-content");
+    if (!panel)
+        return;
+    const input = document.getElementById("listado-buscar");
+    const sortSel = document.getElementById("listado-orden");
+    const filtro = input ? input.value : "";
+    const orden = (sortSel ? sortSel.value : "docid_desc");
+    const ids = buscarDocumentos(filtro, orden, 100);
+    if (ids.length === 0) {
+        panel.innerHTML = `<p class="empty-msg">No hay documentos que coincidan.</p>`;
         return;
     }
-    const fecha = parseDateLocal(fechaVal);
-    try {
-        await Excel.run(async (context) => {
-            const sheet = context.workbook.worksheets.getItem("Documentos");
-            const table = sheet.tables.getItem("TablaDocumentos");
-            table.rows.add(-1, [[idDoc, estado, calidadDato, tipo, fechaParaExcel(fecha), fvId, descripcion, cliente, valorTotal, retencion, impuestos, observacion]]);
-            await context.sync();
+    let filas = "";
+    for (const idDoc of ids) {
+        const info = docsMap[idDoc];
+        const anulado = info.estado === "Anulado";
+        filas += `<tr class="${anulado ? "fila-anulada" : ""}">
+      <td><a class="listado-link" data-id="${idDoc}">${idDoc}</a>${anulado ? ` <span class="badge-anulado">ANULADO</span>` : ""}</td>
+      <td>${formatFechaCorta(info.fecha)}</td>
+      <td>${esc(info.cliente) || "-"}</td>
+      <td>${esc(info.fvId) || "-"}</td>
+      <td class="td-valor">${formatMoney(info.valorTotal)}</td>
+    </tr>`;
+    }
+    panel.innerHTML = `
+    <div class="listado-info">${ids.length} documento${ids.length === 1 ? "" : "s"}${ids.length >= 100 ? " (máx. 100)" : ""}</div>
+    <div class="tabla-wrap">
+      <table class="tabla-listado">
+        <thead>
+          <tr><th>id Doc</th><th>Fecha</th><th>Cliente</th><th>FV id</th><th class="td-valor">Valor</th></tr>
+        </thead>
+        <tbody>${filas}</tbody>
+      </table>
+    </div>
+  `;
+    panel.querySelectorAll(".listado-link").forEach((a) => {
+        a.addEventListener("click", () => {
+            const idDoc = a.dataset.id;
+            abrirDocumentoEnResumen(idDoc);
         });
-        showStatus(`Documento ${idDoc} guardado correctamente.`);
-        limpiarFormularioDocumento();
-        await cargarDocumentos();
-    }
-    catch (error) {
-        showStatus("Error al guardar el documento: " + error, true);
-    }
-}
-function limpiarFormularioDocumento() {
-    document.getElementById("doc-fvId").value = "";
-    document.getElementById("doc-descripcion").value = "";
-    document.getElementById("doc-cliente").value = "";
-    document.getElementById("doc-valorTotal").value = "";
-    document.getElementById("doc-retencion").value = "";
-    document.getElementById("doc-impuestos").value = "";
-    document.getElementById("doc-observacion").value = "";
-}
-// ============================================================
-// PESTAÑA PAGOS
-// ============================================================
-function actualizarReferenciaPago(idDoc) {
-    const info = docsMap[idDoc];
-    const refBox = document.getElementById("pago-ref");
-    if (info) {
-        refBox.style.display = "block";
-        refBox.innerHTML = `<strong>${esc(info.cliente) || "-"}</strong> · ${formatFechaCorta(info.fecha)} · ${formatMoney(info.valorTotal)}`;
-    }
-    else {
-        refBox.style.display = "none";
-        refBox.innerHTML = "";
-    }
-}
-function actualizarResumenPago(idDoc) {
-    const box = document.getElementById("pago-resumen");
-    if (!idDoc || !docsMap[idDoc]) {
-        box.style.display = "none";
-        box.innerHTML = "";
-        return;
-    }
-    box.style.display = "block";
-    box.innerHTML = buildResumenPagosBloque(idDoc);
-    bindTransRowClicks(box);
-}
-async function guardarPago() {
-    const idDoc = document.getElementById("pago-idDoc").value.trim();
-    const idPago = document.getElementById("pago-idPago").value.trim();
-    const tipoPago = document.getElementById("pago-tipoPago").value;
-    const fechaVal = document.getElementById("pago-fecha").value;
-    const valor = getMoneyValue(document.getElementById("pago-valor"));
-    const observacion = document.getElementById("pago-observacion").value;
-    const infoProvisional = document.getElementById("pago-infoProvisional").value;
-    if (idDoc && !docsMap[idDoc]) {
-        showStatus("El 'id Doc' ingresado no existe en Documentos.", true);
-        return;
-    }
-    if (!fechaVal) {
-        showStatus("La Fecha es obligatoria.", true);
-        return;
-    }
-    const fecha = parseDateLocal(fechaVal);
-    try {
-        await Excel.run(async (context) => {
-            const sheet = context.workbook.worksheets.getItem("Control Pagos");
-            const table = sheet.tables.getItem("TablaControlPagos");
-            table.rows.add(-1, [[idDoc, idPago, tipoPago, fechaParaExcel(fecha), valor, observacion, infoProvisional]]);
-            await context.sync();
-        });
-        showStatus(idDoc ? `Pago ${idPago} para ${idDoc} guardado correctamente.` : `Pago ${idPago} guardado sin documento asociado.`);
-        nextPagoNumber++;
-        actualizarCampoIdPago();
-        if (!pagosPorDoc[idDoc])
-            pagosPorDoc[idDoc] = [];
-        pagosPorDoc[idDoc].push({ idPago, tipoPago, fecha, valor, observacion, infoProvisional });
-        actualizarResumenPago(idDoc);
-        limpiarFormularioPago();
-        renderSinDocumento();
-    }
-    catch (error) {
-        showStatus("Error al guardar el pago: " + error, true);
-    }
-}
-function limpiarFormularioPago() {
-    document.getElementById("pago-fecha").value = "";
-    document.getElementById("pago-valor").value = "";
-    document.getElementById("pago-observacion").value = "";
-    document.getElementById("pago-infoProvisional").value = "";
-}
-// ============================================================
-// PESTAÑA COSTOS Y GASTOS
-// ============================================================
-function actualizarReferenciaCosto(idDoc) {
-    const info = docsMap[idDoc];
-    const refBox = document.getElementById("costo-ref");
-    const fechaField = document.getElementById("costo-fecha");
-    if (info) {
-        refBox.style.display = "block";
-        refBox.innerHTML = `<strong>${esc(info.cliente) || "-"}</strong> · ${formatFechaCorta(info.fecha)} · ${formatMoney(info.valorTotal)}`;
-        if (info.fecha)
-            fechaField.value = toDateInputValue(info.fecha);
-    }
-    else {
-        refBox.style.display = "none";
-        refBox.innerHTML = "";
-    }
-}
-function actualizarResumenCosto(idDoc) {
-    const box = document.getElementById("costo-resumen");
-    if (!idDoc || !docsMap[idDoc]) {
-        box.style.display = "none";
-        box.innerHTML = "";
-        return;
-    }
-    box.style.display = "block";
-    box.innerHTML = buildResumenCostosBloque(idDoc);
-    bindTransRowClicks(box);
-}
-async function guardarCosto() {
-    const idDoc = document.getElementById("costo-idDoc").value.trim();
-    const idCosto = document.getElementById("costo-idCostoGasto").value.trim();
-    const fechaVal = document.getElementById("costo-fecha").value;
-    const concepto = document.getElementById("costo-concepto").value;
-    const valor = getMoneyValue(document.getElementById("costo-valor"));
-    const observacion = document.getElementById("costo-observacion").value;
-    const infoProvisional = document.getElementById("costo-infoProvisional").value;
-    if (idDoc && !docsMap[idDoc]) {
-        showStatus("El 'id Doc' ingresado no existe en Documentos.", true);
-        return;
-    }
-    if (!fechaVal) {
-        showStatus("La Fecha es obligatoria.", true);
-        return;
-    }
-    const fecha = parseDateLocal(fechaVal);
-    try {
-        await Excel.run(async (context) => {
-            const sheet = context.workbook.worksheets.getItem("Control Costos Gastos");
-            const table = sheet.tables.getItem("TablaControlCostosGastos");
-            table.rows.add(-1, [[idDoc, idCosto, fechaParaExcel(fecha), concepto, valor, observacion, infoProvisional]]);
-            await context.sync();
-        });
-        showStatus(idDoc ? `Costo/Gasto ${idCosto} para ${idDoc} guardado correctamente.` : `Costo/Gasto ${idCosto} guardado sin documento asociado.`);
-        nextCostoNumber++;
-        actualizarCampoIdCosto();
-        if (!costosPorDoc[idDoc])
-            costosPorDoc[idDoc] = [];
-        costosPorDoc[idDoc].push({ idCosto, fecha, concepto, valor, observacion, infoProvisional });
-        actualizarResumenCosto(idDoc);
-        limpiarFormularioCosto();
-        renderSinDocumento();
-    }
-    catch (error) {
-        showStatus("Error al guardar el costo/gasto: " + error, true);
-    }
-}
-function limpiarFormularioCosto() {
-    document.getElementById("costo-valor").value = "";
-    document.getElementById("costo-observacion").value = "";
-    document.getElementById("costo-infoProvisional").value = "";
+    });
 }
 // ============================================================
 // PESTAÑA SIN DOCUMENTO
@@ -1558,17 +1335,12 @@ async function run() {
             btn.click();
     }
     setupCombo("resumen-idDoc", "resumen-idDoc-menu", "resumen-orden", (idDoc) => renderResumen(idDoc));
-    setupCombo("pago-idDoc", "pago-idDoc-menu", "pago-orden", (idDoc) => {
-        actualizarReferenciaPago(idDoc);
-        actualizarResumenPago(idDoc);
-    });
-    setupCombo("costo-idDoc", "costo-idDoc-menu", "costo-orden", (idDoc) => {
-        actualizarReferenciaCosto(idDoc);
-        actualizarResumenCosto(idDoc);
-    });
-    document.getElementById("btn-guardar-doc").addEventListener("click", guardarDocumento);
-    document.getElementById("btn-guardar-pago").addEventListener("click", guardarPago);
-    document.getElementById("btn-guardar-costo").addEventListener("click", guardarCosto);
+    document.getElementById("btn-nuevo-doc").addEventListener("click", abrirCreacionDocumento);
+    const listadoInput = document.getElementById("listado-buscar");
+    const listadoOrden = document.getElementById("listado-orden");
+    listadoInput.addEventListener("input", renderListado);
+    listadoOrden.addEventListener("change", renderListado);
+    renderListado();
     document.getElementById("modal-guardar").addEventListener("click", guardarModal);
     document.getElementById("modal-cancelar").addEventListener("click", cerrarModal);
     document.getElementById("modal-overlay").addEventListener("click", cerrarModal);
@@ -1576,6 +1348,7 @@ async function run() {
         await cargarDocumentos();
         await cargarContadoresPagosCostos();
         renderSinDocumento();
+        renderListado();
         showStatus("Cambios directos en Excel actualizados.");
     });
 }
