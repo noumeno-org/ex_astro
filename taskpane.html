@@ -277,6 +277,16 @@ input:disabled { background: #EEF0F8; color: var(--muted); }
 .modal-body label { margin: 8px 0 3px; }
 .modal-actions { display: flex; gap: 10px; margin-top: 14px; }
 
+/* ---------- VISTAS CARTERA / COSTOS ---------- */
+.filtro-row { margin-bottom: 8px; }
+.filtro-row .sort-select { width: 100%; }
+.td-sub { font-size: 10px; color: var(--muted); font-weight: 500; }
+.tabla-compacta th, .tabla-compacta td { padding: 8px 6px; }
+.tabla-compacta .td-doc a { white-space: nowrap; }
+.tabla-compacta .td-doc .td-sub { line-height: 1.3; margin-top: 2px; }
+.stat-bar-wrap { flex-wrap: wrap; }
+.stat-bar-wrap .stat-item { flex: 1 1 40%; min-width: 0; }
+
 </style>
 </head>
 <body>
@@ -297,6 +307,8 @@ input:disabled { background: #EEF0F8; color: var(--muted); }
   <nav class="tabs">
     <button class="tab-button active" data-tab="tab-resumen">📊 Resumen</button>
     <button class="tab-button" data-tab="tab-listado">📋 Listado</button>
+    <button class="tab-button" data-tab="tab-cartera">💰 Cartera</button>
+    <button class="tab-button" data-tab="tab-costos">📦 Costos</button>
     <button class="tab-button" data-tab="tab-sindoc">🔗 Sin Doc</button>
   </nav>
 
@@ -334,6 +346,63 @@ input:disabled { background: #EEF0F8; color: var(--muted); }
       </div>
     </div>
     <div id="listado-content"></div>
+  </section>
+
+  <!-- ===================== CARTERA ===================== -->
+  <section id="tab-cartera" class="tab-panel">
+    <div class="search-row">
+      <div class="combo-wrap">
+        <input type="text" id="cartera-buscar" class="combo-input" placeholder="Buscar por id, cliente, FV, fecha o valor..." autocomplete="off" />
+      </div>
+      <div class="sort-wrap">
+        <select id="cartera-orden" class="sort-select">
+          <option value="saldo_desc">Saldo (mayor)</option>
+          <option value="pct_desc">% pendiente (mayor)</option>
+          <option value="fecha_desc">Fecha (desc.)</option>
+          <option value="cliente_asc">Cliente (A-Z)</option>
+          <option value="docid_desc">Id Doc (desc.)</option>
+        </select>
+      </div>
+    </div>
+    <div class="filtro-row">
+      <select id="cartera-estado" class="sort-select">
+        <option value="pendiente">Con saldo pendiente</option>
+        <option value="saldado">Saldados</option>
+        <option value="todos">Todos</option>
+      </select>
+    </div>
+    <p class="hint-text">Neto = Valor Total − Retención. No incluye documentos anulados.</p>
+    <div id="cartera-content"></div>
+  </section>
+
+  <!-- ===================== COSTOS ===================== -->
+  <section id="tab-costos" class="tab-panel">
+    <div class="search-row">
+      <div class="combo-wrap">
+        <input type="text" id="costos-buscar" class="combo-input" placeholder="Buscar por id, cliente, FV, fecha o valor..." autocomplete="off" />
+      </div>
+      <div class="sort-wrap">
+        <select id="costos-orden" class="sort-select">
+          <option value="margen_asc">Margen (menor)</option>
+          <option value="margen_desc">Margen (mayor)</option>
+          <option value="utilidad_desc">Utilidad (mayor)</option>
+          <option value="costo_desc">Costo (mayor)</option>
+          <option value="fecha_desc">Fecha (desc.)</option>
+          <option value="cliente_asc">Cliente (A-Z)</option>
+          <option value="docid_desc">Id Doc (desc.)</option>
+        </select>
+      </div>
+    </div>
+    <div class="filtro-row">
+      <select id="costos-filtro" class="sort-select">
+        <option value="con">Con costos registrados</option>
+        <option value="sin">Sin costos registrados</option>
+        <option value="negativo">Margen negativo</option>
+        <option value="todos">Todos</option>
+      </select>
+    </div>
+    <p class="hint-text">Margen = (Venta − Costo) / Venta. No incluye documentos anulados.</p>
+    <div id="costos-content"></div>
   </section>
 
   <!-- ===================== SIN DOCUMENTO ===================== -->
@@ -597,21 +666,21 @@ function compararPorOrden(a, b, orden) {
     // docid_desc (formato V-0000000, comparación de texto ya ordena bien numéricamente)
     return b.localeCompare(a);
 }
-function buscarDocumentos(query, orden = "docid_desc", limite = 50) {
+// Filtra por texto sobre id, FV, cliente, fecha y valor. Sin orden ni límite.
+function filtrarDocumentos(query) {
     const q = query.trim().toLowerCase();
-    let candidatos;
-    if (!q) {
-        candidatos = docsOrder.slice();
-    }
-    else {
-        candidatos = docsOrder.filter((idDoc) => {
-            const info = docsMap[idDoc];
-            const fechaStr = formatFechaCorta(info.fecha).toLowerCase();
-            const haystack = [idDoc, info.fvId, info.cliente, fechaStr, String(info.valorTotal)]
-                .join(" ").toLowerCase();
-            return haystack.includes(q);
-        });
-    }
+    if (!q)
+        return docsOrder.slice();
+    return docsOrder.filter((idDoc) => {
+        const info = docsMap[idDoc];
+        const fechaStr = formatFechaCorta(info.fecha).toLowerCase();
+        const haystack = [idDoc, info.fvId, info.cliente, fechaStr, String(info.valorTotal)]
+            .join(" ").toLowerCase();
+        return haystack.includes(q);
+    });
+}
+function buscarDocumentos(query, orden = "docid_desc", limite = 50) {
+    const candidatos = filtrarDocumentos(query);
     candidatos.sort((a, b) => compararPorOrden(a, b, orden));
     return candidatos.slice(0, limite);
 }
@@ -1011,6 +1080,7 @@ async function guardarModal() {
             showStatus(`Documento ${nuevoId} creado.`);
             cerrarModal();
             // Deja el documento recién creado abierto en Resumen, como si se hubiera buscado.
+            refrescarVistasTabla();
             abrirDocumentoEnResumen(nuevoId);
         }
         else if (modalMode === "editPago") {
@@ -1147,6 +1217,7 @@ function refrescarSiCorresponde(idDoc) {
     const rInput = document.getElementById("resumen-idDoc");
     if (rInput && rInput.value.trim() === idDoc && idDoc)
         renderResumen(idDoc);
+    refrescarVistasTabla();
 }
 // Lleva al usuario a la pestaña Resumen con el documento indicado ya cargado.
 function abrirDocumentoEnResumen(idDoc) {
@@ -1272,6 +1343,192 @@ function renderListado() {
     });
 }
 // ============================================================
+// VISTAS DE ANÁLISIS (Cartera y Costos) — utilidades comunes
+// ============================================================
+const LIMITE_TABLA = 100;
+// Documentos que coinciden con la búsqueda, sin anulados (no son cartera ni venta real).
+function filasAnalisis(query) {
+    const out = [];
+    for (const idDoc of filtrarDocumentos(query)) {
+        const info = docsMap[idDoc];
+        if (info.estado === "Anulado")
+            continue;
+        const d = calcularDerivados(idDoc);
+        if (!d)
+            continue;
+        out.push({ idDoc, info, d, neto: info.valorTotal - info.retencion });
+    }
+    return out;
+}
+function fechaMs(f) {
+    return f.info.fecha ? f.info.fecha.getTime() : -Infinity;
+}
+function compararFilasBase(a, b, orden) {
+    if (orden === "fecha_desc")
+        return fechaMs(b) - fechaMs(a);
+    if (orden === "cliente_asc")
+        return (a.info.cliente || "").localeCompare(b.info.cliente || "", "es", { sensitivity: "base" });
+    return b.idDoc.localeCompare(a.idDoc); // docid_desc
+}
+function valorSelect(id, porDefecto) {
+    const el = document.getElementById(id);
+    return el ? el.value : porDefecto;
+}
+function valorInput(id) {
+    const el = document.getElementById(id);
+    return el ? el.value : "";
+}
+function bindLinksAResumen(panel) {
+    panel.querySelectorAll(".listado-link").forEach((a) => {
+        a.addEventListener("click", () => abrirDocumentoEnResumen(a.dataset.id));
+    });
+}
+// Un costo mal digitado puede dar márgenes de millones de %; se acota la vista a ±999%.
+function formatPctAcotado(v) {
+    if (v < -999)
+        return "< −999%";
+    if (v > 999)
+        return "> 999%";
+    return v.toFixed(1) + "%";
+}
+function celdaDocumento(f) {
+    return `<td class="td-doc"><a class="listado-link" data-id="${f.idDoc}">${f.idDoc}</a>
+    <div class="td-sub">${esc(f.info.cliente) || "-"} · ${formatFechaCorta(f.info.fecha)}</div></td>`;
+}
+function textoConteo(mostradas, total, sustantivo) {
+    const plural = total === 1 ? sustantivo : sustantivo + "s";
+    return total > mostradas
+        ? `${total} ${plural} · se muestran ${mostradas} (máx. ${LIMITE_TABLA})`
+        : `${total} ${plural}`;
+}
+// ============================================================
+// PESTAÑA CARTERA (saldos por cobrar)
+// ============================================================
+function renderCartera() {
+    const panel = document.getElementById("cartera-content");
+    if (!panel)
+        return;
+    const estado = valorSelect("cartera-estado", "pendiente");
+    const orden = valorSelect("cartera-orden", "saldo_desc");
+    let filas = filasAnalisis(valorInput("cartera-buscar"));
+    if (estado === "pendiente")
+        filas = filas.filter((f) => f.d.saldo > 0);
+    else if (estado === "saldado")
+        filas = filas.filter((f) => f.d.saldo <= 0);
+    filas.sort((a, b) => {
+        if (orden === "saldo_desc")
+            return b.d.saldo - a.d.saldo;
+        if (orden === "pct_desc")
+            return b.d.pctSaldo - a.d.pctSaldo;
+        return compararFilasBase(a, b, orden);
+    });
+    // Los totales cubren todo lo filtrado, no solo las filas visibles.
+    const totalSaldo = filas.reduce((s, f) => s + f.d.saldo, 0);
+    const totalNeto = filas.reduce((s, f) => s + f.neto, 0);
+    const pctTotal = totalNeto !== 0 ? (totalSaldo / totalNeto) * 100 : 0;
+    const resumen = `
+    <div class="stat-bar stat-bar-wrap">
+      <div class="stat-item"><label>Saldo por cobrar</label><span class="${totalSaldo > 0 ? "stat-amber" : "stat-green"}">${formatMoney(totalSaldo)}</span></div>
+      <div class="stat-item"><label>% pendiente</label><span>${pctTotal.toFixed(1)}%</span></div>
+    </div>`;
+    if (filas.length === 0) {
+        panel.innerHTML = resumen + `<p class="empty-msg">No hay documentos que coincidan.</p>`;
+        return;
+    }
+    const visibles = filas.slice(0, LIMITE_TABLA);
+    let html = "";
+    for (const f of visibles) {
+        const cls = f.d.saldo < 0 ? "stat-red" : f.d.saldo > 0 ? "stat-amber" : "stat-green";
+        html += `<tr>
+      ${celdaDocumento(f)}
+      <td class="td-valor">${formatMoney(f.neto)}</td>
+      <td class="td-valor ${cls}">${formatMoney(f.d.saldo)}</td>
+      <td class="td-valor">${f.d.pctSaldo.toFixed(0)}%</td>
+    </tr>`;
+    }
+    panel.innerHTML = resumen + `
+    <div class="listado-info">${textoConteo(visibles.length, filas.length, "documento")}</div>
+    <div class="tabla-wrap">
+      <table class="tabla-listado tabla-compacta">
+        <thead>
+          <tr><th>Documento</th><th class="td-valor">Neto</th><th class="td-valor">Saldo</th><th class="td-valor">%</th></tr>
+        </thead>
+        <tbody>${html}</tbody>
+      </table>
+    </div>`;
+    bindLinksAResumen(panel);
+}
+// ============================================================
+// PESTAÑA COSTOS (costos y margen por documento)
+// ============================================================
+function renderCostosMargen() {
+    const panel = document.getElementById("costos-content");
+    if (!panel)
+        return;
+    const filtro = valorSelect("costos-filtro", "con");
+    const orden = valorSelect("costos-orden", "margen_asc");
+    let filas = filasAnalisis(valorInput("costos-buscar"));
+    if (filtro === "con")
+        filas = filas.filter((f) => f.d.totalCostos > 0);
+    else if (filtro === "sin")
+        filas = filas.filter((f) => f.d.totalCostos === 0);
+    else if (filtro === "negativo")
+        filas = filas.filter((f) => f.d.utilidad < 0);
+    filas.sort((a, b) => {
+        if (orden === "margen_asc")
+            return a.d.rentabilidad - b.d.rentabilidad;
+        if (orden === "margen_desc")
+            return b.d.rentabilidad - a.d.rentabilidad;
+        if (orden === "utilidad_desc")
+            return b.d.utilidad - a.d.utilidad;
+        if (orden === "costo_desc")
+            return b.d.totalCostos - a.d.totalCostos;
+        return compararFilasBase(a, b, orden);
+    });
+    const totalVentas = filas.reduce((s, f) => s + f.info.valorTotal, 0);
+    const totalCostos = filas.reduce((s, f) => s + f.d.totalCostos, 0);
+    // Margen ponderado: utilidad total sobre ventas totales, no el promedio de márgenes.
+    const margenTotal = totalVentas !== 0 ? ((totalVentas - totalCostos) / totalVentas) * 100 : 0;
+    const resumen = `
+    <div class="stat-bar stat-bar-wrap">
+      <div class="stat-item"><label>Ventas</label><span>${formatMoney(totalVentas)}</span></div>
+      <div class="stat-item"><label>Costos</label><span>${formatMoney(totalCostos)}</span></div>
+      <div class="stat-item"><label>Margen</label><span class="${margenTotal >= 0 ? "stat-green" : "stat-red"}">${margenTotal.toFixed(1)}%</span></div>
+    </div>`;
+    if (filas.length === 0) {
+        panel.innerHTML = resumen + `<p class="empty-msg">No hay documentos que coincidan.</p>`;
+        return;
+    }
+    const visibles = filas.slice(0, LIMITE_TABLA);
+    let html = "";
+    for (const f of visibles) {
+        const cls = f.d.utilidad < 0 ? "stat-red" : "stat-green";
+        html += `<tr>
+      ${celdaDocumento(f)}
+      <td class="td-valor">${formatMoney(f.info.valorTotal)}</td>
+      <td class="td-valor">${formatMoney(f.d.totalCostos)}</td>
+      <td class="td-valor"><span class="${cls}">${f.info.valorTotal === 0 ? "—" : formatPctAcotado(f.d.rentabilidad)}</span><div class="td-sub">${formatMoney(f.d.utilidad)}</div></td>
+    </tr>`;
+    }
+    panel.innerHTML = resumen + `
+    <div class="listado-info">${textoConteo(visibles.length, filas.length, "documento")}</div>
+    <div class="tabla-wrap">
+      <table class="tabla-listado tabla-compacta">
+        <thead>
+          <tr><th>Documento</th><th class="td-valor">Venta</th><th class="td-valor">Costo</th><th class="td-valor">Margen</th></tr>
+        </thead>
+        <tbody>${html}</tbody>
+      </table>
+    </div>`;
+    bindLinksAResumen(panel);
+}
+// Repinta las vistas de tabla cuando cambian datos (guardar, crear, refrescar).
+function refrescarVistasTabla() {
+    renderListado();
+    renderCartera();
+    renderCostosMargen();
+}
+// ============================================================
 // PESTAÑA SIN DOCUMENTO
 // ============================================================
 function renderSinDocumento() {
@@ -1340,7 +1597,11 @@ async function run() {
     const listadoOrden = document.getElementById("listado-orden");
     listadoInput.addEventListener("input", renderListado);
     listadoOrden.addEventListener("change", renderListado);
-    renderListado();
+    ["cartera-buscar"].forEach((id) => document.getElementById(id).addEventListener("input", renderCartera));
+    ["cartera-estado", "cartera-orden"].forEach((id) => document.getElementById(id).addEventListener("change", renderCartera));
+    ["costos-buscar"].forEach((id) => document.getElementById(id).addEventListener("input", renderCostosMargen));
+    ["costos-filtro", "costos-orden"].forEach((id) => document.getElementById(id).addEventListener("change", renderCostosMargen));
+    refrescarVistasTabla();
     document.getElementById("modal-guardar").addEventListener("click", guardarModal);
     document.getElementById("modal-cancelar").addEventListener("click", cerrarModal);
     document.getElementById("modal-overlay").addEventListener("click", cerrarModal);
@@ -1348,7 +1609,7 @@ async function run() {
         await cargarDocumentos();
         await cargarContadoresPagosCostos();
         renderSinDocumento();
-        renderListado();
+        refrescarVistasTabla();
         showStatus("Cambios directos en Excel actualizados.");
     });
 }
