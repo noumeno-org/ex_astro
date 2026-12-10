@@ -287,6 +287,32 @@ input:disabled { background: #EEF0F8; color: var(--muted); }
 .stat-bar-wrap { flex-wrap: wrap; }
 .stat-bar-wrap .stat-item { flex: 1 1 40%; min-width: 0; }
 
+/* ---------- PESTAÑA REPETIDOS ---------- */
+.rep-segs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-bottom: 10px; }
+.rep-seg {
+  border: 1.5px solid #DFE3F5; background: #EEF1FC; border-radius: var(--radius-sm);
+  padding: 7px 4px; cursor: pointer; display: flex; flex-direction: column; align-items: center;
+  font-family: 'Inter', sans-serif;
+}
+.rep-seg.active { border: 2px solid var(--primary); background: white; }
+.rep-seg-label { font-size: 10px; font-weight: 600; color: var(--muted); }
+.rep-seg-num { font-family: 'Poppins', sans-serif; font-weight: 700; font-size: 16px; color: var(--red); }
+.rep-seg-num.cero { color: var(--green); }
+.rep-tabla { box-shadow: none; border: 1px solid #E4E7F5; border-radius: var(--radius-sm); }
+.rep-editor {
+  margin-top: 10px; background: #EEF1FC; border-left: 3px solid var(--primary);
+  border-radius: var(--radius-sm); padding: 10px 12px;
+}
+.rep-editor > label:first-child { margin-top: 0; }
+.rep-ok { font-size: 10px; color: var(--green); margin-top: 4px; }
+.rep-sub { font-size: 11px; font-weight: 600; color: var(--primary-dark); margin: 10px 0 4px; }
+.rep-check {
+  display: flex; gap: 8px; align-items: flex-start; margin: 0; padding: 7px 8px;
+  background: white; border-radius: 8px; margin-bottom: 4px; font-size: 11px; font-weight: 500; color: var(--text); cursor: pointer;
+}
+.rep-check input { width: auto; margin-top: 2px; }
+.rep-btn { margin-top: 0; }
+
 </style>
 </head>
 <body>
@@ -310,6 +336,7 @@ input:disabled { background: #EEF0F8; color: var(--muted); }
     <button class="tab-button" data-tab="tab-cartera">💰 Cartera</button>
     <button class="tab-button" data-tab="tab-costos">📦 Costos</button>
     <button class="tab-button" data-tab="tab-sindoc">🔗 Sin Doc</button>
+    <button class="tab-button" data-tab="tab-repetidos">🔁 Repetidos</button>
   </nav>
 
   <!-- ===================== RESUMEN ===================== -->
@@ -403,6 +430,11 @@ input:disabled { background: #EEF0F8; color: var(--muted); }
     </div>
     <p class="hint-text">Margen = (Venta − Costo) / Venta. No incluye documentos anulados.</p>
     <div id="costos-content"></div>
+  </section>
+
+  <!-- ===================== REPETIDOS ===================== -->
+  <section id="tab-repetidos" class="tab-panel">
+    <div id="repetidos-content"></div>
   </section>
 
   <!-- ===================== SIN DOCUMENTO ===================== -->
@@ -518,6 +550,14 @@ const CONCEPTOS_COSTO = [
     "V. TEMPLADOS", "OTROS", "ACARREO", "MANO OBRA", "GLOBAL"
 ];
 const ESTADOS_DOC = ["Activo", "Anulado"];
+// Filas tal como vienen de Excel (índice = posición en el cuerpo de la tabla).
+// Se usan para detectar consecutivos repetidos y para escribir por posición.
+let rawDocs = [];
+let rawPagos = [];
+let rawCostos = [];
+let filaInicioDocs = 1; // fila de Excel (1 = primera) donde empieza el cuerpo de cada tabla
+let filaInicioPagos = 1;
+let filaInicioCostos = 1;
 const CALIDADES_DOC = ["Completo", "Incompleto", "Rótulo origen"];
 // ============================================================
 // CARGA DE DATOS DESDE EXCEL
@@ -528,9 +568,11 @@ async function cargarDocumentos() {
         const sheet = context.workbook.worksheets.getItem("Documentos");
         const table = sheet.tables.getItem("TablaDocumentos");
         const bodyRange = table.getDataBodyRange();
-        bodyRange.load("values");
+        bodyRange.load("values,rowIndex");
         await context.sync();
         const values = bodyRange.values;
+        rawDocs = values;
+        filaInicioDocs = bodyRange.rowIndex + 1;
         docsMap = {};
         docsOrder = [];
         let maxNum = 0;
@@ -554,8 +596,11 @@ async function cargarDocumentos() {
             const retencion = Number(row[9]) || 0;
             const impuestos = Number(row[10]) || 0;
             const observacion = String((_h = row[11]) !== null && _h !== void 0 ? _h : "");
-            docsMap[idDoc] = { estado, calidadDato, tipo, fecha, fvId, descripcion, cliente, valorTotal, retencion, impuestos, observacion };
-            docsOrder.push(idDoc);
+            // Si el id está repetido, manda la fila más antigua (la primera de la tabla).
+            if (!docsMap[idDoc]) {
+                docsMap[idDoc] = { estado, calidadDato, tipo, fecha, fvId, descripcion, cliente, valorTotal, retencion, impuestos, observacion };
+                docsOrder.push(idDoc);
+            }
             const match = idDoc.match(/^V-(\d+)$/);
             if (match) {
                 const n = parseInt(match[1], 10);
@@ -572,12 +617,16 @@ async function cargarContadoresPagosCostos() {
         const pagosSheet = context.workbook.worksheets.getItem("Control Pagos");
         const pagosTable = pagosSheet.tables.getItem("TablaControlPagos");
         const pagosRange = pagosTable.getDataBodyRange();
-        pagosRange.load("values");
+        pagosRange.load("values,rowIndex");
         const costosSheet = context.workbook.worksheets.getItem("Control Costos Gastos");
         const costosTable = costosSheet.tables.getItem("TablaControlCostosGastos");
         const costosRange = costosTable.getDataBodyRange();
-        costosRange.load("values");
+        costosRange.load("values,rowIndex");
         await context.sync();
+        rawPagos = pagosRange.values;
+        rawCostos = costosRange.values;
+        filaInicioPagos = pagosRange.rowIndex + 1;
+        filaInicioCostos = costosRange.rowIndex + 1;
         let maxPago = 0;
         pagosPorDoc = {};
         for (const row of pagosRange.values) {
@@ -637,6 +686,33 @@ async function cargarContadoresPagosCostos() {
         }
         nextCostoNumber = maxCosto + 1;
     });
+}
+// ============================================================
+// CONSECUTIVOS LEÍDOS DE EXCEL (prevención de repetidos)
+// ============================================================
+// Lee la columna de ids directamente de Excel y devuelve el número máximo usado.
+// Se llama justo antes de escribir, no al abrir el panel: así dos personas creando
+// a la vez no reciben el mismo consecutivo.
+async function maxConsecutivoEnExcel(context, table, colIndex, prefijo) {
+    var _a;
+    const col = table.columns.getItemAt(colIndex).getDataBodyRange();
+    col.load("values");
+    await context.sync();
+    const re = new RegExp("^" + prefijo + "-(\\d+)$");
+    let max = 0;
+    for (const r of col.values) {
+        const m = String((_a = r[0]) !== null && _a !== void 0 ? _a : "").trim().match(re);
+        if (m)
+            max = Math.max(max, parseInt(m[1], 10));
+    }
+    return max;
+}
+function formatConsecutivo(prefijo, n) {
+    return prefijo + "-" + String(n).padStart(7, "0");
+}
+// Avisa si el número mostrado en el formulario ya lo tomó otra persona.
+function avisoSiCambio(tipo, mostrado, usado) {
+    return mostrado !== usado ? ` Se usó ${usado} en vez de ${mostrado} porque otra persona creó registros mientras tanto.` : "";
 }
 function calcularDerivados(idDoc) {
     const info = docsMap[idDoc];
@@ -910,6 +986,11 @@ function abrirCreacionDocumento() {
     abrirModal();
 }
 function abrirEdicionPago(idDoc, idPago) {
+    if (idRepetido("pago", idPago)) {
+        showStatus(`${idPago} está repetido: corrígelo en la pestaña Repetidos.`, true);
+        irARepetidos("pago");
+        return;
+    }
     const reg = (pagosPorDoc[idDoc] || []).find((p) => p.idPago === idPago);
     if (!reg)
         return;
@@ -938,6 +1019,11 @@ function abrirEdicionPago(idDoc, idPago) {
     abrirModal();
 }
 function abrirEdicionCosto(idDoc, idCosto) {
+    if (idRepetido("costo", idCosto)) {
+        showStatus(`${idCosto} está repetido: corrígelo en la pestaña Repetidos.`, true);
+        irARepetidos("costo");
+        return;
+    }
     const reg = (costosPorDoc[idDoc] || []).find((c) => c.idCosto === idCosto);
     if (!reg)
         return;
@@ -1067,17 +1153,19 @@ async function guardarModal() {
                 return;
             }
             const fecha = parseDateLocal(fechaVal);
-            const nuevoId = modalDoc;
+            let nuevoId = modalDoc;
             await Excel.run(async (context) => {
                 const sheet = context.workbook.worksheets.getItem("Documentos");
                 const table = sheet.tables.getItem("TablaDocumentos");
+                const n = (await maxConsecutivoEnExcel(context, table, 0, "V")) + 1;
+                nuevoId = formatConsecutivo("V", n);
                 table.rows.add(-1, [[nuevoId, estado, calidadDato, tipo, fechaParaExcel(fecha), fvId, descripcion, cliente, valorTotal, retencion, impuestos, observacion]]);
                 await context.sync();
+                nextIdNumber = n + 1;
             });
             docsMap[nuevoId] = { estado, calidadDato, tipo, fecha, fvId, descripcion, cliente, valorTotal, retencion, impuestos, observacion };
             docsOrder.push(nuevoId);
-            nextIdNumber++;
-            showStatus(`Documento ${nuevoId} creado.`);
+            showStatus(`Documento ${nuevoId} creado.${avisoSiCambio("documento", modalDoc, nuevoId)}`);
             cerrarModal();
             // Deja el documento recién creado abierto en Resumen, como si se hubiera buscado.
             refrescarVistasTabla();
@@ -1159,17 +1247,20 @@ async function guardarModal() {
                 return;
             }
             const fecha = parseDateLocal(fechaVal);
+            let idPago = modalId;
             await Excel.run(async (context) => {
                 const sheet = context.workbook.worksheets.getItem("Control Pagos");
                 const table = sheet.tables.getItem("TablaControlPagos");
-                table.rows.add(-1, [[idDocDestino, modalId, tipoPago, fechaParaExcel(fecha), valor, observacion, infoProvisional]]);
+                const n = (await maxConsecutivoEnExcel(context, table, 1, "P")) + 1;
+                idPago = formatConsecutivo("P", n);
+                table.rows.add(-1, [[idDocDestino, idPago, tipoPago, fechaParaExcel(fecha), valor, observacion, infoProvisional]]);
                 await context.sync();
+                nextPagoNumber = n + 1;
             });
             if (!pagosPorDoc[idDocDestino])
                 pagosPorDoc[idDocDestino] = [];
-            pagosPorDoc[idDocDestino].push({ idPago: modalId, tipoPago, fecha, valor, observacion, infoProvisional });
-            nextPagoNumber++;
-            showStatus(`Pago ${modalId} creado.`);
+            pagosPorDoc[idDocDestino].push({ idPago, tipoPago, fecha, valor, observacion, infoProvisional });
+            showStatus(`Pago ${idPago} creado.${avisoSiCambio("pago", modalId, idPago)}`);
             cerrarModal();
             refrescarSiCorresponde(idDocDestino);
             renderSinDocumento();
@@ -1190,17 +1281,20 @@ async function guardarModal() {
                 return;
             }
             const fecha = parseDateLocal(fechaVal);
+            let idCosto = modalId;
             await Excel.run(async (context) => {
                 const sheet = context.workbook.worksheets.getItem("Control Costos Gastos");
                 const table = sheet.tables.getItem("TablaControlCostosGastos");
-                table.rows.add(-1, [[idDocDestino, modalId, fechaParaExcel(fecha), concepto, valor, observacion, infoProvisional]]);
+                const n = (await maxConsecutivoEnExcel(context, table, 1, "C")) + 1;
+                idCosto = formatConsecutivo("C", n);
+                table.rows.add(-1, [[idDocDestino, idCosto, fechaParaExcel(fecha), concepto, valor, observacion, infoProvisional]]);
                 await context.sync();
+                nextCostoNumber = n + 1;
             });
             if (!costosPorDoc[idDocDestino])
                 costosPorDoc[idDocDestino] = [];
-            costosPorDoc[idDocDestino].push({ idCosto: modalId, fecha, concepto, valor, observacion, infoProvisional });
-            nextCostoNumber++;
-            showStatus(`Costo ${modalId} creado.`);
+            costosPorDoc[idDocDestino].push({ idCosto, fecha, concepto, valor, observacion, infoProvisional });
+            showStatus(`Costo ${idCosto} creado.${avisoSiCambio("costo", modalId, idCosto)}`);
             cerrarModal();
             refrescarSiCorresponde(idDocDestino);
             renderSinDocumento();
@@ -1527,6 +1621,342 @@ function refrescarVistasTabla() {
     renderListado();
     renderCartera();
     renderCostosMargen();
+    renderRepetidos();
+}
+let repSeccion = "doc";
+let repEdit = null;
+let repGuardando = false;
+function gruposRepetidos(raw, col) {
+    const mapa = {};
+    raw.forEach((r, i) => {
+        var _a;
+        const id = String((_a = r[col]) !== null && _a !== void 0 ? _a : "").trim();
+        if (!id)
+            return;
+        (mapa[id] = mapa[id] || []).push(i);
+    });
+    return Object.keys(mapa).filter((k) => mapa[k].length > 1).sort().map((k) => ({ id: k, filas: mapa[k] }));
+}
+function idRepetido(tipo, id) {
+    var _a;
+    const raw = tipo === "doc" ? rawDocs : tipo === "pago" ? rawPagos : rawCostos;
+    const col = tipo === "doc" ? 0 : 1;
+    let n = 0;
+    for (const r of raw)
+        if (String((_a = r[col]) !== null && _a !== void 0 ? _a : "").trim() === id && ++n > 1)
+            return true;
+    return false;
+}
+function irARepetidos(tipo) {
+    repSeccion = tipo;
+    repEdit = null;
+    const btn = document.querySelector('.tab-button[data-tab="tab-repetidos"]');
+    if (btn)
+        btn.click();
+    renderRepetidos();
+}
+function celdaFecha(v) {
+    if (v instanceof Date)
+        return formatFechaCorta(v);
+    if (typeof v === "number")
+        return formatFechaCorta(excelSerialToDate(v));
+    return "s/f";
+}
+function badge(texto, fondo, color) {
+    return `<span class="trans-badge" style="background:${fondo};color:${color}">${texto}</span>`;
+}
+// Abre el editor de una fila con el siguiente consecutivo libre leído de Excel en este momento.
+async function abrirEditorRep(tipo, fila, id) {
+    var _a;
+    const prefijo = tipo === "doc" ? "V" : tipo === "pago" ? "P" : "C";
+    const hoja = tipo === "doc" ? "Documentos" : tipo === "pago" ? "Control Pagos" : "Control Costos Gastos";
+    const tabla = tipo === "doc" ? "TablaDocumentos" : tipo === "pago" ? "TablaControlPagos" : "TablaControlCostosGastos";
+    const col = tipo === "doc" ? 0 : 1;
+    try {
+        let max = 0;
+        await Excel.run(async (context) => {
+            const table = context.workbook.worksheets.getItem(hoja).tables.getItem(tabla);
+            max = await maxConsecutivoEnExcel(context, table, col, prefijo);
+        });
+        const raw = tipo === "pago" ? rawPagos : rawCostos;
+        const docVinc = tipo === "doc" ? "" : String((_a = raw[fila][0]) !== null && _a !== void 0 ? _a : "").trim();
+        repEdit = { tipo, fila, id, nuevoId: formatConsecutivo(prefijo, max + 1), docVinc };
+        renderRepetidos();
+    }
+    catch (e) {
+        showStatus("No se pudo leer el consecutivo de Excel: " + e, true);
+    }
+}
+function filasVinculadas(idDoc) {
+    const out = [];
+    rawPagos.forEach((r, i) => { var _a, _b; if (String((_a = r[0]) !== null && _a !== void 0 ? _a : "").trim() === idDoc && String((_b = r[1]) !== null && _b !== void 0 ? _b : "").trim())
+        out.push({ tipo: "p", i, r }); });
+    rawCostos.forEach((r, i) => { var _a, _b; if (String((_a = r[0]) !== null && _a !== void 0 ? _a : "").trim() === idDoc && String((_b = r[1]) !== null && _b !== void 0 ? _b : "").trim())
+        out.push({ tipo: "c", i, r }); });
+    return out;
+}
+function editorDocHTML(e) {
+    const vinc = filasVinculadas(e.id);
+    let lista = `<div class="td-sub" style="margin-top:6px">No hay pagos ni costos con ${esc(e.id)}.</div>`;
+    if (vinc.length) {
+        lista = `<div class="rep-sub">Marca los pagos y costos que pertenecen a este documento (se moverán al nuevo consecutivo):</div>` +
+            vinc.map((v) => {
+                var _a, _b;
+                const desc = v.tipo === "p" ? `Pago · ${esc(String((_a = v.r[2]) !== null && _a !== void 0 ? _a : ""))}` : `Costo · ${esc(String((_b = v.r[3]) !== null && _b !== void 0 ? _b : ""))}`;
+                const val = Number(v.r[4]) || 0;
+                return `<label class="rep-check"><input type="checkbox" name="rep-mover" value="${v.tipo}:${v.i}" />
+          <span><strong>${esc(String(v.r[1]))}</strong> · ${desc}<br><span class="td-sub">${celdaFecha(v.tipo === "p" ? v.r[3] : v.r[2])} · ${formatMoney(val)}</span></span></label>`;
+            }).join("");
+    }
+    return `<div class="rep-editor">
+    <label for="rep-nuevo-id">Nuevo consecutivo para la fila ${filaInicioDocs + e.fila}</label>
+    <input type="text" id="rep-nuevo-id" value="${esc(e.nuevoId)}" autocomplete="off" />
+    <div class="rep-ok">Siguiente libre, leído de Excel ahora. Puedes escribir otro si no está en uso.</div>
+    ${lista}
+    <div class="modal-actions"><button class="btn-secondary" data-rep-accion="cancelar">Cancelar</button>
+    <button class="btn-primary rep-btn" data-rep-accion="aplicar">Aplicar</button></div>
+  </div>`;
+}
+function editorTransHTML(e, esPrimera) {
+    const fila = (e.tipo === "pago" ? filaInicioPagos : filaInicioCostos) + e.fila;
+    const info = e.docVinc ? docsMap[e.docVinc] : null;
+    return `<div class="rep-editor">
+    <label for="rep-doc-input">Documento vinculado a la fila ${fila}</label>
+    <div class="combo-wrap" style="margin-bottom:0">
+      <input type="text" id="rep-doc-input" class="combo-input" value="${esc(e.docVinc)}" placeholder="Buscar por id, cliente, FV, fecha o valor (vacío = sin documento)" autocomplete="off" />
+      <div id="rep-doc-menu" class="combo-menu"></div>
+    </div>
+    <div class="td-sub" id="rep-doc-info" style="margin-top:4px">${info ? `${esc(info.cliente) || "-"} · ${formatFechaCorta(info.fecha)} · ${formatMoney(info.valorTotal)}` : e.docVinc ? "Ese id no existe en Documentos." : "Sin documento asociado."}</div>
+    ${esPrimera ? `<div class="td-sub" style="margin-top:8px">Esta es la fila más antigua: conserva ${esc(e.id)}.</div>` : `
+    <label for="rep-nuevo-id" style="margin-top:10px">Nuevo consecutivo</label>
+    <input type="text" id="rep-nuevo-id" value="${esc(e.nuevoId)}" autocomplete="off" />
+    <div class="rep-ok">Siguiente libre, leído de Excel ahora.</div>`}
+    <div class="modal-actions"><button class="btn-secondary" data-rep-accion="cancelar">Cancelar</button>
+    <button class="btn-primary rep-btn" data-rep-accion="aplicar">Guardar fila ${fila}</button></div>
+  </div>`;
+}
+function renderRepetidos() {
+    const panel = document.getElementById("repetidos-content");
+    if (!panel)
+        return;
+    const gDocs = gruposRepetidos(rawDocs, 0);
+    const gPagos = gruposRepetidos(rawPagos, 1);
+    const gCostos = gruposRepetidos(rawCostos, 1);
+    const total = gDocs.length + gPagos.length + gCostos.length;
+    const tabBtn = document.querySelector('.tab-button[data-tab="tab-repetidos"]');
+    if (tabBtn)
+        tabBtn.textContent = total ? `🔁 Repetidos · ${total}` : "🔁 Repetidos";
+    const seg = (tipo, nombre, n) => `<button class="rep-seg${repSeccion === tipo ? " active" : ""}" data-rep-seccion="${tipo}">
+      <span class="rep-seg-label">${nombre}</span><span class="rep-seg-num${n ? "" : " cero"}">${n}</span></button>`;
+    let html = `<div class="rep-segs">${seg("doc", "Documentos", gDocs.length)}${seg("pago", "Pagos", gPagos.length)}${seg("costo", "Costos", gCostos.length)}</div>`;
+    if (total === 0) {
+        panel.innerHTML = html + `<div class="card" style="text-align:center;padding:22px 16px">
+      <div class="card-header" style="justify-content:center;margin-bottom:4px">Sin consecutivos repetidos</div>
+      <p class="hint-text" style="margin:0">Documentos, pagos y costos tienen id único.</p></div>`;
+        bindRepetidos(panel);
+        return;
+    }
+    const grupos = repSeccion === "doc" ? gDocs : repSeccion === "pago" ? gPagos : gCostos;
+    if (repSeccion === "doc")
+        html += `<p class="hint-text">Mismo id Doc en varias filas. La fila más antigua conserva el id; asigna un consecutivo nuevo a las demás y marca qué pagos y costos se van con cada una.</p>`;
+    else
+        html += `<p class="hint-text">Mismo id ${repSeccion === "pago" ? "Pago" : "Costo Gasto"} en varias filas. Cambia el documento vinculado de cualquier fila y da un consecutivo nuevo a las que no son la más antigua.</p>`;
+    if (grupos.length === 0) {
+        html += `<p class="empty-msg">Sin ${repSeccion === "doc" ? "documentos" : repSeccion === "pago" ? "pagos" : "costos"} repetidos.</p>`;
+    }
+    for (const g of grupos) {
+        html += `<div class="card"><div class="card-header"><span>${esc(g.id)}</span>${badge(`Repetido ${g.filas.length} veces`, "#fdeaea", "#b3151a")}</div>`;
+        if (repSeccion === "doc") {
+            html += `<div class="tabla-wrap rep-tabla"><table class="tabla-listado tabla-compacta"><thead><tr><th>Fila</th><th>Documento</th><th class="td-valor">Acción</th></tr></thead><tbody>`;
+            g.filas.forEach((i, k) => {
+                var _a, _b;
+                const r = rawDocs[i];
+                const fv = String((_a = r[5]) !== null && _a !== void 0 ? _a : "").trim();
+                const accion = k === 0 ? badge("Se conserva", "#f0fbf3", "#15803d")
+                    : `<button class="btn-mini" data-rep-abrir="doc" data-fila="${i}" data-id="${esc(g.id)}">Nuevo consecutivo</button>`;
+                html += `<tr><td class="td-sub">${filaInicioDocs + i}</td>
+          <td class="td-doc"><strong>${esc(String((_b = r[7]) !== null && _b !== void 0 ? _b : "")) || "-"}</strong><div class="td-sub">${celdaFecha(r[4])}${fv ? " · FV " + esc(fv) : ""} · ${formatMoney(Number(r[8]) || 0)}</div></td>
+          <td class="td-valor">${accion}</td></tr>`;
+            });
+            html += `</tbody></table></div>`;
+            if (repEdit && repEdit.tipo === "doc" && repEdit.id === g.id)
+                html += editorDocHTML(repEdit);
+        }
+        else {
+            const raw = repSeccion === "pago" ? rawPagos : rawCostos;
+            const inicio = repSeccion === "pago" ? filaInicioPagos : filaInicioCostos;
+            html += `<div class="tabla-wrap rep-tabla"><table class="tabla-listado tabla-compacta"><thead><tr><th>Fila</th><th>${repSeccion === "pago" ? "Pago" : "Costo"}</th><th>Documento</th><th class="td-valor"></th></tr></thead><tbody>`;
+            g.filas.forEach((i, k) => {
+                var _a, _b, _c;
+                const r = raw[i];
+                const doc = String((_a = r[0]) !== null && _a !== void 0 ? _a : "").trim();
+                const info = doc ? docsMap[doc] : null;
+                const detalle = repSeccion === "pago" ? `${celdaFecha(r[3])} · ${esc(String((_b = r[2]) !== null && _b !== void 0 ? _b : ""))}` : `${celdaFecha(r[2])} · ${esc(String((_c = r[3]) !== null && _c !== void 0 ? _c : ""))}`;
+                const docHtml = doc ? `<a class="listado-link" data-id="${esc(doc)}">${esc(doc)}</a><div class="td-sub">${info ? esc(info.cliente) || "-" : "no existe"}</div>`
+                    : `<span class="stat-red" style="font-weight:600">Sin documento</span>`;
+                html += `<tr><td class="td-sub">${inicio + i}</td>
+          <td><strong>${formatMoney(Number(r[4]) || 0)}</strong><div class="td-sub">${detalle}</div>${k === 0 ? `<div style="margin-top:3px">${badge("Se conserva", "#f0fbf3", "#15803d")}</div>` : ""}</td>
+          <td class="td-doc">${docHtml}</td>
+          <td class="td-valor"><button class="btn-mini" data-rep-abrir="${repSeccion}" data-fila="${i}" data-id="${esc(g.id)}">Editar</button></td></tr>`;
+            });
+            html += `</tbody></table></div>`;
+            if (repEdit && repEdit.tipo === repSeccion && repEdit.id === g.id)
+                html += editorTransHTML(repEdit, g.filas[0] === repEdit.fila);
+        }
+        html += `</div>`;
+    }
+    panel.innerHTML = html;
+    bindRepetidos(panel);
+}
+function bindRepetidos(panel) {
+    panel.querySelectorAll("[data-rep-seccion]").forEach((b) => b.addEventListener("click", () => {
+        repSeccion = b.dataset.repSeccion;
+        repEdit = null;
+        renderRepetidos();
+    }));
+    panel.querySelectorAll("[data-rep-abrir]").forEach((b) => b.addEventListener("click", () => {
+        const el = b;
+        abrirEditorRep(el.dataset.repAbrir, Number(el.dataset.fila), el.dataset.id);
+    }));
+    panel.querySelectorAll("[data-rep-accion]").forEach((b) => b.addEventListener("click", () => {
+        if (b.dataset.repAccion === "cancelar") {
+            repEdit = null;
+            renderRepetidos();
+        }
+        else
+            aplicarRep();
+    }));
+    bindLinksAResumen(panel);
+    // Buscador de documento dentro del editor de pagos/costos
+    const input = panel.querySelector("#rep-doc-input");
+    const menu = panel.querySelector("#rep-doc-menu");
+    if (input && menu && repEdit) {
+        const pintar = () => {
+            const ids = buscarDocumentos(input.value, "docid_desc", 30);
+            menu.innerHTML = ids.map(renderComboItem).join("");
+            menu.classList.toggle("open", ids.length > 0);
+            menu.querySelectorAll(".combo-item").forEach((it) => it.addEventListener("mousedown", (ev) => {
+                ev.preventDefault();
+                const id = it.dataset.id;
+                input.value = id;
+                if (repEdit)
+                    repEdit.docVinc = id;
+                menu.classList.remove("open");
+                const inf = docsMap[id];
+                const box = panel.querySelector("#rep-doc-info");
+                if (box && inf)
+                    box.textContent = `${inf.cliente || "-"} · ${formatFechaCorta(inf.fecha)} · ${formatMoney(inf.valorTotal)}`;
+            }));
+        };
+        input.addEventListener("input", () => { if (repEdit)
+            repEdit.docVinc = input.value.trim(); pintar(); });
+        input.addEventListener("focus", pintar);
+        input.addEventListener("blur", () => setTimeout(() => menu.classList.remove("open"), 150));
+    }
+}
+function mismaFila(a, b) {
+    if (!a || !b || a.length !== b.length)
+        return false;
+    for (let k = 0; k < a.length; k++) {
+        const x = a[k], y = b[k];
+        const vx = x instanceof Date ? x.getTime() : x, vy = y instanceof Date ? y.getTime() : y;
+        if (String(vx !== null && vx !== void 0 ? vx : "") !== String(vy !== null && vy !== void 0 ? vy : ""))
+            return false;
+    }
+    return true;
+}
+async function recargarTodo() {
+    await cargarDocumentos();
+    await cargarContadoresPagosCostos();
+    renderSinDocumento();
+    refrescarVistasTabla();
+    const r = document.getElementById("resumen-idDoc");
+    if (r && r.value.trim() && docsMap[r.value.trim()])
+        renderResumen(r.value.trim());
+}
+// Escribe por POSICIÓN de fila (los ids están repetidos y no sirven para ubicarla),
+// y antes comprueba que la fila siga igual a como se mostró. Si cambió, no escribe.
+async function aplicarRep() {
+    const e = repEdit;
+    if (!e || repGuardando)
+        return;
+    const nuevoInput = document.getElementById("rep-nuevo-id");
+    const nuevoId = nuevoInput ? nuevoInput.value.trim().toUpperCase() : "";
+    const prefijo = e.tipo === "doc" ? "V" : e.tipo === "pago" ? "P" : "C";
+    const cambiaId = nuevoInput !== null;
+    if (cambiaId && !new RegExp("^" + prefijo + "-\\d{7}$").test(nuevoId)) {
+        showStatus(`El consecutivo debe tener el formato ${prefijo}-0000000.`, true);
+        return;
+    }
+    let docVinc = "";
+    if (e.tipo !== "doc") {
+        docVinc = document.getElementById("rep-doc-input").value.trim();
+        if (docVinc && !docsMap[docVinc]) {
+            showStatus("El id Doc elegido no existe en Documentos.", true);
+            return;
+        }
+    }
+    const mover = Array.from(document.querySelectorAll('input[name="rep-mover"]:checked')).map((c) => c.value);
+    repGuardando = true;
+    try {
+        await Excel.run(async (context) => {
+            const wb = context.workbook;
+            const tDocs = wb.worksheets.getItem("Documentos").tables.getItem("TablaDocumentos");
+            const tPagos = wb.worksheets.getItem("Control Pagos").tables.getItem("TablaControlPagos");
+            const tCostos = wb.worksheets.getItem("Control Costos Gastos").tables.getItem("TablaControlCostosGastos");
+            const rDocs = tDocs.getDataBodyRange();
+            rDocs.load("values");
+            const rPagos = tPagos.getDataBodyRange();
+            rPagos.load("values");
+            const rCostos = tCostos.getDataBodyRange();
+            rCostos.load("values");
+            await context.sync();
+            const actual = e.tipo === "doc" ? rDocs.values : e.tipo === "pago" ? rPagos.values : rCostos.values;
+            const antes = e.tipo === "doc" ? rawDocs : e.tipo === "pago" ? rawPagos : rawCostos;
+            if (!mismaFila(actual[e.fila], antes[e.fila]))
+                throw new Error("La fila cambió en Excel desde que se cargó. Pulsa ⟳ y vuelve a intentarlo.");
+            // El nuevo consecutivo no puede estar en uso (se revisa contra Excel, no contra la memoria).
+            if (cambiaId) {
+                const col = e.tipo === "doc" ? 0 : 1;
+                if (actual.some((r) => { var _a; return String((_a = r[col]) !== null && _a !== void 0 ? _a : "").trim().toUpperCase() === nuevoId; }))
+                    throw new Error(`${nuevoId} ya está en uso.`);
+            }
+            if (e.tipo === "doc") {
+                rDocs.getCell(e.fila, 0).values = [[nuevoId]];
+                for (const m of mover) {
+                    const [t, s] = m.split(":");
+                    const i = Number(s);
+                    const vals = t === "p" ? rPagos.values : rCostos.values;
+                    const prev = t === "p" ? rawPagos : rawCostos;
+                    if (!mismaFila(vals[i], prev[i]))
+                        throw new Error("Un pago o costo cambió en Excel desde que se cargó. Pulsa ⟳ y vuelve a intentarlo.");
+                    (t === "p" ? rPagos : rCostos).getCell(i, 0).values = [[nuevoId]];
+                }
+            }
+            else {
+                const rango = e.tipo === "pago" ? rPagos : rCostos;
+                rango.getCell(e.fila, 0).values = [[docVinc]];
+                if (cambiaId)
+                    rango.getCell(e.fila, 1).values = [[nuevoId]];
+            }
+            await context.sync();
+        });
+        const fila = (e.tipo === "doc" ? filaInicioDocs : e.tipo === "pago" ? filaInicioPagos : filaInicioCostos) + e.fila;
+        let msg = `Fila ${fila} guardada`;
+        if (e.tipo === "doc")
+            msg += `: ${e.id} → ${nuevoId}${mover.length ? ` con ${mover.length} pago(s)/costo(s)` : ""}.`;
+        else
+            msg += `${cambiaId ? `: ${nuevoId}` : ""} → ${docVinc || "sin documento"}.`;
+        repEdit = null;
+        await recargarTodo();
+        showStatus(msg);
+    }
+    catch (err) {
+        showStatus("No se guardó: " + (err && err.message ? err.message : err), true);
+    }
+    finally {
+        repGuardando = false;
+    }
 }
 // ============================================================
 // PESTAÑA SIN DOCUMENTO
@@ -1608,6 +2038,7 @@ async function run() {
     document.getElementById("btn-refrescar").addEventListener("click", async () => {
         await cargarDocumentos();
         await cargarContadoresPagosCostos();
+        repEdit = null;
         renderSinDocumento();
         refrescarVistasTabla();
         showStatus("Cambios directos en Excel actualizados.");
